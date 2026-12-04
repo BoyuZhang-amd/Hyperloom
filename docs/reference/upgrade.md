@@ -183,6 +183,23 @@ codes (0 enabled, 1 not enabled, 2 usage or multi-node, 3 session lock held,
 --enablement` and its exit codes are unchanged. A handover's
 `verdict.origin` can now read `none`, for a session whose lane never opened.
 
+### Optional: start a multi-branch session from an enablement handover
+
+`hyperloom-multibranch run` takes `--enablement-handover DIR`, the handover
+directory an enablement leaves, in place of `--reference-script` and
+`--inferencex-commit`. The session freezes the handover's launch as its base,
+names the repairs the enablement left in the environment under `unexpressed`
+in its root recipe, and is refused (exit code 1) wherever the environment no
+longer holds them, a `run --resume`, `final-only` and `conc-sweep` included.
+A session whose final recipe names anything as unexpressed is not written back
+to the Recipe KB. `MB-report.json` gains `enablement_handover` and
+`exports.final_recipe_unexpressed`, both `null` or empty for a session started
+without a handover; `RunSettings` in `MB-manifest.json` gains
+`enablement_handover`. A multi-branch session whose baseline fails now names
+`hyperloom enablement` in the detail of `prelude_baseline_failed`. Nothing
+changes for a session started without the option. See
+[Starting from an enablement handover](../how-to/run-multibranch.md#starting-from-an-enablement-handover).
+
 ### Required: TraceLens is no longer the trace analysis
 
 Hyperloom's own trace digest now reads the profile's trace in process, with no
