@@ -22,6 +22,21 @@ Merged to `main` and not yet carried by a tagged release. Each entry moves
 into the [release](https://github.com/AMD-AGI/Hyperloom/releases) that ships
 it.
 
+- **`hyperloom run` starts a multi-branch session, one branch by default.**
+  `hyperloom run` takes the options of `hyperloom-multibranch run`,
+  `--resume SESSION_DIR` included, and `hyperloom final-only SESSION_DIR` is
+  `hyperloom-multibranch final-only`. Until now no `hyperloom` command started
+  such a session on this machine. The one difference is the default of
+  `--max-branches`: 1 under `hyperloom run`, still 4 under
+  `hyperloom-multibranch run` and for a hosted spec that names none, so the
+  same command line gives a different session under each name. With one
+  branch a new branch opens only after the only one is stopped, and
+  `--specialist-prompt` and `--autonomous-agent` together may be given once
+  unless `--max-branches` makes room. Both commands replace themselves with
+  the new `hyperloom-multibranch-solo` console script and exit 2 naming it
+  when it is not installed. `hyperloom optimize` is unchanged. See
+  [Starting a session with `hyperloom run`](how-to/run-multibranch.md#starting-a-session-with-hyperloom-run).
+
 - **`HYPERLOOM_SANDBOX_METADATA` adds the host's metadata to every sandbox
   create.** An optional host input, a JSON object of strings, added as it is
   to the metadata of every create of a hosted run, test and dev sandboxes
