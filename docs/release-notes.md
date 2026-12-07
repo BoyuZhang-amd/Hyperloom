@@ -105,6 +105,13 @@ it.
   each judge call from the rebuild. `MB-reports/session_breakdown.json` and
   `MB-scheduling/MB-decisions.jsonl` are written as before. See
   [Upgrade](reference/upgrade.md).
+- **Multi-branch blackboard names nothing uses are removed.** A session
+  reads the blackboard's snapshot, so `LocalBlackboard.lineage`,
+  `manifest_fingerprints`, `learnings` and `current_plan` are gone with their
+  protocol members, and so are the helpers of the RSI and knowledge modules
+  that only tests called, such as `TreeBranch.as_of`, `DirectionMenu.lines`
+  and `WarmLead.render`. No session file and no scheduling decision changes.
+  See [Upgrade](reference/upgrade.md).
 - **A hosted result carries aiperf's diagnostic exports gzipped.** The
   runner replaces `server_metrics_export.json` and
   `profile_export_aiperf_timeslices.csv` / `.json` in each round's
