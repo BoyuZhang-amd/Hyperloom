@@ -60,7 +60,6 @@ from hyperloom_multibranch.contracts.blackboard.records import (
     BranchProgress,
     FrontierScore,
     LineageEvent,
-    LineageView,
     BlackboardSnapshot,
     OpShares,
     TestRecord,
@@ -586,9 +585,6 @@ class FrontierScoring(ProgressQuery):
                 handle.write(data)
         except OSError as exc:
             log.warning("could not append the frontier scores to %s: %s", path, exc)
-
-    async def lineage(self) -> LineageView:
-        return (await self.blackboard.snapshot()).lineage
 
 
 __all__ = [

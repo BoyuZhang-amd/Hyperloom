@@ -431,9 +431,6 @@ class WarmLead:
         unchecked = f"; not checked against acceptance: {self.unchecked}" if self.unchecked else ""
         return f"{self.summary()}{replay}{unchecked}"
 
-    def render(self) -> str:
-        return f"- {self.describe()}"
-
 
 def labels_of(canonical_id: str) -> dict[str, str]:
     """The KB labels of ``canonical_id``: the slug of each serving dimension, as :func:`recipe_canonical_id` writes
