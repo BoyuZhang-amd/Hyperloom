@@ -22,9 +22,10 @@ lessons, a learning of this session that says one of another session again, its 
 *rediscovery*: what the retrieval missed (:func:`rediscoveries`, which CLOSE's lesson standings use too).
 
 A lead a startup brief showed counts once too, at its first showing to a branch: *taken up* when a later test of the
-branch makes every change the lead names (each word of its change, as the Experience export summarizes a change), and
-*committed* when such a test committed. A lead that names no change is counted, not matched. Every share comes with its
-counts; what they mean for the retrieval and the briefs, vector search included, is left to whoever reads them.
+branch makes every change the lead names (each word of its change, as the Experience export summarizes a change,
+whole or cut to the length the export keeps), and *committed* when such a test committed. A lead that names no change
+is counted, not matched. Every share comes with its counts; what they mean for the retrieval and the briefs, vector
+search included, is left to whoever reads them.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ from hyperloom_multibranch.contracts.blackboard.peers import TestKind
 from hyperloom_multibranch.contracts.blackboard.records import Learning, BlackboardSnapshot, Writer, is_lesson_id
 from hyperloom_multibranch.contracts.blackboard.vocab import COMMITTING, LearningKind, Role
 from hyperloom_multibranch.blackboard.families import Family, Mechanism, family_of
-from hyperloom_multibranch.blackboard.knowledge.experience import change_document
+from hyperloom_multibranch.blackboard.knowledge.experience import SUMMARY_CHARS, change_line
 from hyperloom_multibranch.blackboard.learning_search import current_learnings, family_of_learning, word_overlap, words
 from hyperloom_multibranch.blackboard.local.blackboard import LocalBlackboard
 from hyperloom_multibranch.blackboard.rsi.archive import TreeArchive
@@ -132,7 +133,11 @@ HERE, PAST = "here", "past"
 @dataclass(frozen=True)
 class BranchTest:
     """One test a branch requested: when, whether it committed, the words of its change, and its families: of what
-    it changed, and of what its intent says."""
+    it changed, and of what its intent says.
+
+    The words are those of the change whole (:func:`knowledge.experience.change_line`), which a Recipe KB lead names
+    it by, and those of its summary as the Experience export cuts it, the last of which an Experience's lead may
+    hold cut short."""
 
     at: float
     committed: bool
@@ -147,7 +152,8 @@ def branch_tests(snapshot: BlackboardSnapshot) -> dict[str, list[BranchTest]]:
     for record in sorted(snapshot.records, key=lambda item: item.requested_at):
         if record.request.kind is TestKind.TEST:
             intent = snapshot.intents.get(record.request.intent_fingerprint)
-            change = frozenset(str(change_document(record.request.delta)["summary"]).split())
+            line = change_line(record.request.delta)
+            change = frozenset(line.split()) | frozenset(line[:SUMMARY_CHARS].split())
             committed = record.conclusion in COMMITTING and not record.landed_retraction
             families: frozenset[Family] = frozenset()
             if intent is not None:

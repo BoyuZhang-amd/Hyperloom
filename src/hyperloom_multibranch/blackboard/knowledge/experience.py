@@ -95,8 +95,25 @@ def intent_conditions(intent: Intent | None) -> dict[str, object]:
     return {"bottleneck": intent.target, "mechanism": intent.mechanism, "layer": intent.layer.value}
 
 
+def change_line(delta: RecipeDelta) -> str:
+    """The delta on one line, whole: the launch arguments it gives, each variable it sets, each option it drops, each
+    variable it unsets, each patch it adds and each kernel artifact it adds."""
+
+    config = delta.config
+    parts = [
+        config.server_args,
+        *(f"{name}={value}" for name, value in sorted(config.envs.items())),
+        *(f"drop {flag}" for flag in config.remove_args),
+        *(f"unset {name}" for name in config.unset_envs),
+        *(patch.path for change in delta.components for patch in change.add_patches),
+        *(kernel.ref for kernel in delta.add_kernels),
+    ]
+    return " ".join(part for part in parts if part)
+
+
 def change_document(delta: RecipeDelta) -> dict[str, object]:
-    """The delta as the mapping reads it: a family, a one-line summary, and the content the fingerprint covers."""
+    """The delta as the mapping reads it: a family, a one-line summary (:func:`change_line`, cut to
+    :data:`SUMMARY_CHARS`), and the content the fingerprint covers."""
 
     config = delta.config
     patches = [patch.to_document() for change in delta.components for patch in change.add_patches]
@@ -104,17 +121,9 @@ def change_document(delta: RecipeDelta) -> dict[str, object]:
         family = "kernel"
     else:
         family = "patch" if delta.components else "config"
-    parts = [
-        config.server_args,
-        *(f"{name}={value}" for name, value in sorted(config.envs.items())),
-        *(f"drop {flag}" for flag in config.remove_args),
-        *(f"unset {name}" for name in config.unset_envs),
-        *(str(patch["path"]) for patch in patches),
-        *(kernel.ref for kernel in delta.add_kernels),
-    ]
     return {
         "family": family,
-        "summary": " ".join(part for part in parts if part)[:SUMMARY_CHARS],
+        "summary": change_line(delta)[:SUMMARY_CHARS],
         "content": {
             "extra_server_args": config.server_args,
             "extra_envs": dict(config.envs),
@@ -315,10 +324,12 @@ __all__ = [
     "EXPORT_FORMAT",
     "MAPPING_PATH",
     "MULTIBRANCH_MAPPING_PATH",
+    "SUMMARY_CHARS",
     "THROUGHPUT_OBJECTIVE",
     "branch_notes",
     "candidate_row",
     "change_document",
+    "change_line",
     "cited_learning",
     "DATASET_KEY",
     "experience_identity",

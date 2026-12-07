@@ -14,12 +14,13 @@ from hyperloom_multibranch.contracts.blackboard import Role, Writer
 from hyperloom_multibranch.contracts.blackboard.records import Learning, LearningRecord, BlackboardSnapshot
 from hyperloom_multibranch.contracts.blackboard.vocab import LearningKind
 from hyperloom_multibranch.blackboard import LocalBlackboard
+from hyperloom_multibranch.blackboard.knowledge.experience import SUMMARY_CHARS, change_document
 from hyperloom_multibranch.blackboard.learning_search import LEARNINGS_LOG, names
 from hyperloom_multibranch.blackboard.rsi.archive import TreeArchive
 from hyperloom_multibranch.blackboard.rsi.learning_eval import evaluate_learnings, read_session
 from hyperloom_multibranch.blackboard.rsi.lessons import LessonPool, LessonRevision, lesson_id_for, revision_id_for
 from hyperloom_multibranch.blackboard.rsi.similarity import task_conditions
-from hyperloom_multibranch.blackboard.tests.factories import FakeClock, profile
+from hyperloom_multibranch.blackboard.tests.factories import FakeClock, delta, profile
 from hyperloom_multibranch.blackboard.tests.sessions import FP8_KV, GEMM, SPLIT_KV, scripted_session
 
 CONDITIONS = task_conditions(profile())
@@ -132,6 +133,27 @@ def test_a_brief_lead_counts_once_and_is_taken_up_by_a_later_test_making_its_cha
     # s1 committed --max-num-seqs 256 (r1); s2 made the fp8 change (r5), which failed the accuracy check.
     assert (found.leads_shown, found.leads_taken_up, found.leads_committed) == (4, 2, 1)
     assert "| brief leads taken up | 50% (2/4) |" in found.render()
+
+
+def test_a_change_longer_than_the_exports_summary_takes_up_a_lead_naming_it_whole_or_cut_short(
+    snapshot: BlackboardSnapshot,
+) -> None:
+    launch = (
+        "--max-num-seqs 512 --max-num-batched-tokens 16384 --gpu-memory-utilization 0.95 --enable-chunked-prefill "
+        "--enable-prefix-caching --kv-cache-dtype fp8 --enable-expert-parallel --long-prefill-token-threshold 2048"
+    )
+    exported = str(change_document(delta(launch))["summary"])
+    r1 = next(record for record in snapshot.records if record.request_id == "r1")
+    launched = dataclasses.replace(r1, request=dataclasses.replace(r1.request, delta=delta(launch)))
+    records = tuple(launched if record is r1 else record for record in snapshot.records)
+    # A Recipe KB lead names its change whole; an Experience's names it as its export cut it, here inside a word.
+    leads = [{"ref": "inference:older", "change": launch}, {"ref": "exp-long", "change": exported}]
+    log = [{"at": r1.requested_at - 0.001, "branch": "s1", "source": "brief", "here": [], "past": [], "leads": leads}]
+
+    found = evaluate_learnings(dataclasses.replace(snapshot, records=records), log)
+
+    assert len(exported) == SUMMARY_CHARS and exported.split()[-1] not in launch.split()
+    assert (found.leads_shown, found.leads_taken_up, found.leads_committed) == (2, 2, 2)
 
 
 def test_a_learning_names_a_direction_by_what_it_gives_of_it() -> None:
