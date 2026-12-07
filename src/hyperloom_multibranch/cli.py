@@ -386,11 +386,7 @@ def resume(
 
     cap, end = (None, None) if grant is None else (grant.explore_cap, grant.tests_end_by)
     return _over_session(
-        persisted,
-        peer_factory,
-        services,
-        lambda session, ended: session.resume(ended, until.until, cap, until.extended_seconds),
-        end,
+        persisted, peer_factory, services, lambda session, ended: session.resume(ended, until, cap), end
     )
 
 
