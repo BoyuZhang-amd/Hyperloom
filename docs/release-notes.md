@@ -22,6 +22,17 @@ Merged to `main` and not yet carried by a tagged release. Each entry moves
 into the [release](https://github.com/AMD-AGI/Hyperloom/releases) that ships
 it.
 
+- **A resumed multi-branch session can be given more time.**
+  `hyperloom-multibranch run --resume SESSION_DIR --extend-hours N` moves the
+  session's deadline N hours later, on top of the time it was down; `resume`
+  phases in `MB-decisions.jsonl` carry `extended_seconds`, and the hours of
+  several resumes add up in the manifest's `deadline`. Before, a resume had
+  only the time the session had left when it stopped, so a session whose
+  deadline passed before FINAL could not explore again without a new session
+  and a new PRELUDE. Every resume now logs the deadline it runs up to and the
+  time that leaves, with a WARNING when that leaves EXPLORE no time. See
+  [Resuming a stopped session](how-to/run-multibranch.md#resuming-a-stopped-session).
+
 - **`HYPERLOOM_SANDBOX_METADATA` adds the host's metadata to every sandbox
   create.** An optional host input, a JSON object of strings, added as it is
   to the metadata of every create of a hosted run, test and dev sandboxes
