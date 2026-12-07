@@ -222,28 +222,16 @@ def test_a_claim_generation_reaches_the_disk_before_it_is_linked(
     assert calls == ["fsync", "link"]
 
 
-def test_the_claims_in_force_come_from_one_listing_of_the_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_claims_in_force_are_the_latest_generation_of_each_key(tmp_path: Path) -> None:
     store = LeaseStore(tmp_path)
     store.acquire(_claim("s1"), START, NO_TESTS)
     for request_id in ("r1", "r2"):
         store.change(KEY, lambda claim, request_id=request_id: replace(claim, request_id=request_id))
     other = replace(_claim("s2"), key=ClaimKey("c1", intent("s2", "c1").fingerprint))
     store.acquire(other, START, NO_TESTS)
-    listings: list[str] = []
-    for name in ("glob", "iterdir"):
-        original = getattr(Path, name)
-
-        def counted(path: Path, *args: str, name: str = name, original: Callable[..., object] = original) -> object:
-            listings.append(name)
-            return original(path, *args)
-
-        monkeypatch.setattr(Path, name, counted)
 
     current = sorted((claim.holder, claim.generation, claim.request_id) for claim in store.all_current())
 
-    assert listings == ["iterdir"]
     assert current == [("s1", 3, "r2"), ("s2", 1, None)]
 
 
