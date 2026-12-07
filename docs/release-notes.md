@@ -112,6 +112,17 @@ it.
   that only tests called, such as `TreeBranch.as_of`, `DirectionMenu.lines`
   and `WarmLead.render`. No session file and no scheduling decision changes.
   See [Upgrade](reference/upgrade.md).
+- **A replayed champion that removes a launch option counts as a lead taken
+  up.** The learnings study
+  (`python -m hyperloom_multibranch.blackboard.rsi.studies learnings`) counts
+  a brief's lead as taken up when a later test of the branch makes every
+  change the lead names. It never counted the lead of a Recipe KB champion
+  that removes an option of the resolved launch, even replayed as the brief
+  offered and committed: the brief logged the removal as `without <option>`
+  where a test's change says `drop <option>`. A session's `learnings.jsonl`
+  now logs it as `drop <option>`. A log written before this keeps `without`,
+  and such a lead in it stays uncounted. The brief a specialist reads is
+  unchanged.
 - **A hosted result carries aiperf's diagnostic exports gzipped.** The
   runner replaces `server_metrics_export.json` and
   `profile_export_aiperf_timeslices.csv` / `.json` in each round's

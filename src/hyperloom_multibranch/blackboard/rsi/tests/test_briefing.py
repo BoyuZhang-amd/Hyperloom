@@ -31,6 +31,7 @@ from hyperloom_multibranch.contracts.blackboard.exhausted import EXHAUSTED_PREFI
 from hyperloom_multibranch.contracts.blackboard.peers import BranchLogEntry, BranchLogType, IntentLayer, Verdict
 from hyperloom_multibranch.contracts.blackboard.records import (
     BaselineRecord,
+    JudgementWrite,
     Learning,
     LineageEvent,
     BlackboardSnapshot,
@@ -53,7 +54,7 @@ from hyperloom_multibranch.blackboard.knowledge.tests.fakes import (
     completed_read,
     experience_summary,
 )
-from hyperloom_multibranch.contracts.blackboard.records import PeerReplay, WarmReplay
+from hyperloom_multibranch.contracts.blackboard.records import REPLAY_TARGET, PeerReplay, WarmReplay
 from hyperloom_multibranch.blackboard.knowledge.reference_leads import ReferenceLead
 from hyperloom_multibranch.blackboard.knowledge.warm_start import (
     PATCH_REFERENCE,
@@ -73,6 +74,7 @@ from hyperloom_multibranch.blackboard.rsi.briefing import (
     SessionBriefs,
 )
 from hyperloom_multibranch.blackboard.rsi.cases import CasePool, PoolEntry
+from hyperloom_multibranch.blackboard.rsi.learning_eval import evaluate_learnings
 from hyperloom_multibranch.blackboard.rsi.tests.repos import FakeRepo
 from hyperloom_multibranch.blackboard.tests.factories import (
     START,
@@ -278,6 +280,46 @@ async def test_a_champion_that_removes_an_option_of_the_resolved_launch_says_so_
     assert brief.leads[0] == (
         "recipe: inference:older: +10.00% `--enable-expert-parallel` without `--enable-linear-replayssm-spec` [older]"
     )
+
+
+async def test_the_lead_of_a_champion_that_removes_an_option_is_taken_up_by_the_test_of_its_replay(
+    tmp_path: Path,
+) -> None:
+    clock = FakeClock()
+    blackboard = await scripted_session(tmp_path / "blackboard", clock)
+    w = Writers(tmp_path / "blackboard", clock)
+    await w.as_role(Role.SCHEDULER).record_lineage(
+        LineageEvent(LineageKind.OPEN, "s3", from_commit="c1", reason="refill")
+    )
+    launch = LaunchConfig("--enable-expert-parallel", remove_args=("--enable-linear-replayssm-spec",))
+    prepared = PreparedReplay(LEAD.canonical_id, None, launch, "the record holds no patch or kernel files")
+    removing = dataclasses.replace(LEAD, remove_args=launch.remove_args, replay=prepared)
+    repo = FakeRepo({"s3": "c1"}, {"c1": Recipe("sha256:" + "a" * 64, LaunchConfig("--max-num-seqs 128"))})
+    log = tmp_path / LEARNINGS_LOG
+    briefing = CrossSessionBriefing(
+        blackboard,
+        recalls=RecallCache(),
+        champions={},
+        refused={},
+        warm=(removing,),
+        branch="s3",
+        learnings=LearningRecall(FakeExperienceReader(completed_read()), log=RetrievalLog(log)),
+        repo=repo,
+    )
+
+    await briefing.startup_brief("c1")
+    replayed = await briefing.warm_replay(LEAD.canonical_id)
+    assert replayed is not None
+    # s3 tests the replay as the tool tells it to claim and submit it, and the test commits.
+    claimed = intent("s3", replayed.parent_commit, REPLAY_TARGET, LEAD.canonical_id, replayed.layer)
+    await w.measure("s3", "r6", claimed, replayed.delta)
+    await w.as_role(Role.GATE).write_judgement(
+        JudgementWrite("r6", judgement(4.0, ("r6",), recorded={METRIC: 1080.0}), Conclusion.COMMITTED, "c3")
+    )
+    shown = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    found = evaluate_learnings(await blackboard.snapshot(), shown)
+
+    assert (found.leads_shown, found.leads_taken_up, found.leads_committed) == (1, 1, 1)
 
 
 async def test_the_first_batch_brief_is_cross_session_only(tmp_path: Path) -> None:
