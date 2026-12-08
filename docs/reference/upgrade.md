@@ -436,6 +436,35 @@ sets `AITER_JIT_DIR` itself, say). To deploy:
    cold and refuses `csrc` patches. See
    [the hosted guide](../how-to/hosted-multibranch-new-cluster.md).
 
+### Recommended: a multi-branch session without the KB Store warm-starts from a local Recipe KB
+
+A `hyperloom-multibranch` session on this machine (`run`, `run --resume`,
+`final-only`, `conc-sweep`) that sets neither `KB_STORE_URL` nor
+`KB_STORE_TOKEN` used to run with no Recipe KB: PRELUDE logged `no Recipe KB is
+configured` and CLOSE recorded `kb_write_back` as `disabled`. It now reads and
+writes a local Recipe KB in `KNOWLEDGE_LOCAL_ROOT`, or `recipe-kb` under the
+workspace (`$USER_DATA_PATH/recipe-kb`) when that is unset: PRELUDE reads the
+champions an earlier session on the same identity and scope wrote as warm-start
+leads and replays the best one, and CLOSE writes the final recipe back when it
+beats the scope's champion. A session with both variables set uses the KB Store
+as before, one with only one set is still refused, and a hosted session
+(`--measurement hosted`, `hosted run`) without them still has no Recipe KB.
+
+- A session whose local Recipe KB directory, or its nearest existing parent,
+  cannot be written now fails before anything is created, naming
+  `KNOWLEDGE_LOCAL_ROOT`.
+- The second session on an identity and scope now starts from the first one's
+  champion, which moves what it measures. A comparison that must start cold, or
+  must not be steered by sessions it does not control, sets
+  `KNOWLEDGE_LOCAL_ROOT` to a directory of its own.
+- Nothing in the directory expires: remove an identity's directory to retire
+  its records. See
+  [Run multi-branch sessions](../how-to/run-multibranch.md#local-recipe-kb).
+- `hyperloom_multibranch.blackboard.knowledge.warm_start` no longer exports
+  `IDENTITY_LABELS`, `MODEL_LABEL`, `MODEL_TYPE_LABEL`,
+  `FRAMEWORK_VERSION_LABEL` and `labels_of`; import them from
+  `hyperloom_common.kb_store`.
+
 ## Upgrading from 1.2.0
 
 ### Required: finish sessions started by 1.2.0 before upgrading

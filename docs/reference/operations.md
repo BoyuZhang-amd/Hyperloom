@@ -157,6 +157,7 @@ Back up the following artifacts from each session.
 | Session manifest + state                | `$SESSION_DIR/manifest.json`,<br>`$SESSION_DIR/state.json`        | Until the session ends; not normally needed afterwards.                                                  |
 | `session_breakdown.json` (downstream contract) | `$SESSION_DIR/`<br>`session_breakdown.json`                | Permanent. This is the canonical record consumed by downstream dashboards and notebooks.                 |
 | Local knowledge root                    | `${KNOWLEDGE_LOCAL_ROOT:-$USER_DATA_PATH/knowledge}` (otherwise `~/.cache/hyperloom/knowledge`) | Permanent. Backup before cleanup of `USER_DATA_PATH`. |
+| Multi-branch local Recipe KB            | `${KNOWLEDGE_LOCAL_ROOT:-$USER_DATA_PATH/recipe-kb}` | Permanent. Backup before cleanup of `USER_DATA_PATH`. |
 | Kernel-opt attempts                     | `$SESSION_DIR/kernel-agent/`<br>`runs/<session_id>/`<br>`optimization_attempts.jsonl` | 14 days unless an attempt was promoted; keep promoted attempts permanently.          |
 | Per-attempt artifacts (full)            | `$SESSION_DIR/kernel-agent/`<br>`runs/<session_id>/`<br>`{logs,results,verification}/` | 7–14 days. Cold-archive only if you need full reproducibility.                    |
 
@@ -170,6 +171,8 @@ find "$USER_DATA_PATH" -name session_breakdown.json -mtime -1 \
   -exec aws s3 cp {} s3://my-bucket/hyperloom/sessions/ \;
 KB_ROOT="${KNOWLEDGE_LOCAL_ROOT:-${USER_DATA_PATH:-$HOME/.cache/hyperloom}/knowledge}"
 aws s3 sync "$KB_ROOT" s3://my-bucket/hyperloom/knowledge/
+MB_RECIPE_KB="${KNOWLEDGE_LOCAL_ROOT:-$USER_DATA_PATH/recipe-kb}"
+[ -d "$MB_RECIPE_KB" ] && aws s3 sync "$MB_RECIPE_KB" s3://my-bucket/hyperloom/recipe-kb/
 
 # Weekly: prune session dirs older than 14 days
 find "$USER_DATA_PATH" -mindepth 2 -maxdepth 2 -type d -name '20??????T??????Z' -mtime +14 -exec rm -rf {} \;
