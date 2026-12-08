@@ -69,8 +69,9 @@ usable cards left than one test needs ends EXPLORE with ``no_measurement_cards``
 the session ran its course, its wall-clock, GPU-hour or LLM budget spent included, 1 when it failed or was stopped,
 ``no_measurement_cards`` included, 2 on a usage error. The environment and the peers a session needs are checked before
 anything is created, so a missing one fails the command without leaving a session directory behind: the Recipe KB that
-PRELUDE reads warm-start leads from and CLOSE writes the final recipe back to is configured by ``KB_STORE_URL`` and
-``KB_STORE_TOKEN``, both or neither, and is not used without them; the RSI archive ``HYPERLOOM_RSI_ARCHIVE``
+PRELUDE reads warm-start leads from and CLOSE writes the final recipe back to is the KB Store's when ``KB_STORE_URL`` and
+``KB_STORE_TOKEN`` are both set, one alone being refused, and without them the local one in ``KNOWLEDGE_LOCAL_ROOT``
+(``recipe-kb`` under the workspace when unset), which must be writable, or none for a hosted session; the RSI archive ``HYPERLOOM_RSI_ARCHIVE``
 names must be set and a writable directory (no path is assumed: each deployment names its own shared folder); a
 session's runners read the inference_suite staging from ``HYPERLOOM_RUNNER_CACHE``, this host's directory of the runner
 cache, which a session measured in hosted sandboxes must set and one on this machine's cards takes as ``/runner-cache``
@@ -209,6 +210,7 @@ from hyperloom_multibranch.scheduling.session_environment import (
     EnvironmentIncomplete,
     hosted_runner_cache,
     recipe_kb_from_env,
+    recipe_kb_or_local,
     require_session_environment,
     require_writable_storage,
     single_call,
@@ -470,21 +472,28 @@ def hosted_ready_session(host: HostInfo, workload: Workload, *, local: bool = Fa
 
     cache = hosted_runner_cache(os.environ)
     load = local_grant_peers(host) if local else partial(load_hosted_peers, inputs=PinnedToolboxInputs(host, cache))
-    return ready_session(workload, load, **hosted_storage(cache))
+    return ready_session(workload, load, recipe_kb=recipe_kb_from_env, **hosted_storage(cache))
 
 
-def ready_session(workload: Workload, load: Callable[[Workload], PeerFactory], **storage: Path) -> ReadySession:
-    """The peers ``load`` has for ``workload`` and the services, the Recipe KB, the RSI archive and the directories of
-    ``storage`` checked and the Experience KB service started first; raises :class:`EnvironmentIncomplete` or
+def ready_session(
+    workload: Workload,
+    load: Callable[[Workload], PeerFactory],
+    *,
+    recipe_kb: Callable[[], RemoteRecipeClient | None] = recipe_kb_or_local,
+    **storage: Path,
+) -> ReadySession:
+    """The peers ``load`` has for ``workload`` and the services, the Recipe KB ``recipe_kb`` makes (on this machine the
+    KB Store's or the local one; a hosted session has none without the KB Store), the RSI archive and the directories
+    of ``storage`` checked and the Experience KB service started first; raises :class:`EnvironmentIncomplete` or
     :class:`PeersUnavailable` naming the problem. The credential references of the gateway headers are expanded before
     anything starts, as ``hyperloom optimize``'s preflight does: the specialists' agent CLI sends the headers it
     inherits as written."""
 
     expand_custom_header_env_refs()
-    recipe_kb = recipe_kb_from_env()
+    client = recipe_kb()
     require_writable_storage(os.environ, storage)
     start_experience_kb()
-    return ReadySession(load(workload), session_services(recipe_kb))
+    return ReadySession(load(workload), session_services(client))
 
 
 @dataclass(frozen=True)

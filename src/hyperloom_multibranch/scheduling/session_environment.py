@@ -16,9 +16,11 @@ from pathlib import Path
 
 from hyperloom.common.benchmark_config import BENCHMARK_CONFIG_ENV, benchmark_config_path
 from hyperloom_common.env import EnvValueError
+from hyperloom_common.kb_store_local import LocalKBStore
 from hyperloom_common.llm.llm_config import resolve_agent_backend
 from hyperloom_common.shared_storage import setgid_warnings, writable_problems
 from hyperloom.common.perf_metric import agentx_enabled
+from hyperloom.inference_optimizer.session.paths import workspace_root
 from hyperloom.measure.long_context.staging import CACHE_ENV as RUNNER_CACHE_ENV
 from hyperloom.orchestrator.knowledge.remote_recipe.client import RemoteRecipeClient, RemoteRecipeConfigurationError
 from hyperloom_multibranch.contracts.llm_prices import price_of
@@ -29,6 +31,12 @@ from hyperloom_multibranch.scheduling.settings import RunSettings, Workload
 from hyperloom_multibranch.specialist.backends import BACKENDS, BackendUnavailable, SingleCall
 
 log = logging.getLogger(__name__)
+
+
+#: Names the directory of the local Recipe KB a session without the KB Store reads and writes.
+RECIPE_KB_ROOT_ENV = "KNOWLEDGE_LOCAL_ROOT"
+#: The local Recipe KB's directory under the workspace when :data:`RECIPE_KB_ROOT_ENV` is unset.
+RECIPE_KB_DIR = "recipe-kb"
 
 
 class EnvironmentIncomplete(RuntimeError):
@@ -92,6 +100,29 @@ def recipe_kb_from_env() -> RemoteRecipeClient | None:
         raise EnvironmentIncomplete(f"the Recipe KB is half configured: {exc}") from exc
 
 
+def recipe_kb_or_local() -> RemoteRecipeClient:
+    """The Recipe KB of :func:`recipe_kb_from_env`, and without ``KB_STORE_URL`` and ``KB_STORE_TOKEN`` the local one
+    in ``KNOWLEDGE_LOCAL_ROOT``, else in :data:`RECIPE_KB_DIR` under the workspace. Raises
+    :class:`EnvironmentIncomplete` when only one of the two is set, or naming ``KNOWLEDGE_LOCAL_ROOT`` when the local
+    directory cannot be made or written: its nearest existing directory is probed with a file made and removed, so
+    nothing is left behind before the session writes its first record."""
+
+    client = recipe_kb_from_env()
+    if client is not None:
+        return client
+    named = os.environ.get(RECIPE_KB_ROOT_ENV, "").strip()
+    root = Path(named).expanduser() if named else workspace_root() / RECIPE_KB_DIR
+    existing = next(directory for directory in (root, *root.parents) if directory.exists())
+    problems = writable_problems({RECIPE_KB_ROOT_ENV: existing})
+    if problems:
+        raise EnvironmentIncomplete(
+            f"the local Recipe KB {root} cannot be written: {problems[0]}; set {RECIPE_KB_ROOT_ENV} to a writable"
+            " directory, or KB_STORE_URL and KB_STORE_TOKEN to use the KB Store"
+        )
+    log.info("Recipe KB: the local one in %s", root)
+    return RemoteRecipeClient(LocalKBStore(root))
+
+
 def require_writable_storage(env: Mapping[str, str], dirs: Mapping[str, Path]) -> None:
     """Raise :class:`EnvironmentIncomplete` naming ``HYPERLOOM_RSI_ARCHIVE`` when ``env`` does not set it (there is no
     default: the archive is the deployment's shared folder), and otherwise naming, in one message, the archive and each
@@ -143,9 +174,12 @@ def hosted_runner_cache(env: Mapping[str, str]) -> Path:
 
 
 __all__ = [
+    "RECIPE_KB_DIR",
+    "RECIPE_KB_ROOT_ENV",
     "EnvironmentIncomplete",
     "hosted_runner_cache",
     "recipe_kb_from_env",
+    "recipe_kb_or_local",
     "require_priced_models",
     "require_session_environment",
     "require_workload_switch",
