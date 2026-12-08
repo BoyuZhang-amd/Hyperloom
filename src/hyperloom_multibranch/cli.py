@@ -67,8 +67,13 @@ in a git checkout, and a ``NAME`` given twice, are usage errors. A session never
 lands after it starts is what the next session takes. A session whose toolbox has fewer
 usable cards left than one test needs ends EXPLORE with ``no_measurement_cards`` and skips FINAL. Exit codes: 0 when
 the session ran its course, its wall-clock, GPU-hour or LLM budget spent included, 1 when it failed or was stopped,
-``no_measurement_cards`` included, 2 on a usage error. The environment and the peers a session needs are checked before
-anything is created, so a missing one fails the command without leaving a session directory behind: the Recipe KB that
+``no_measurement_cards`` included, 2 on a usage error. Every command but ``hosted run`` and ``review`` first fills what
+its environment leaves unset from the checkout's ``.env`` and the kernel-agent env file install.sh wrote, if there is
+one, as ``hyperloom optimize`` does
+(:func:`~hyperloom_multibranch.scheduling.session_environment.load_operator_env`). The environment and the peers a
+session needs are checked before anything is created, so a missing one fails the command without leaving a session
+directory behind: LLM credentials ``hyperloom optimize`` refuses, and for roles that run on Claude a gateway whose model
+catalog cannot be read or does not list their model, are refused; the Recipe KB that
 PRELUDE reads warm-start leads from and CLOSE writes the final recipe back to is configured by ``KB_STORE_URL`` and
 ``KB_STORE_TOKEN``, both or neither, and is not used without them; the RSI archive ``HYPERLOOM_RSI_ARCHIVE``
 names must be set and a writable directory (no path is assumed: each deployment names its own shared folder); a
@@ -208,7 +213,9 @@ from hyperloom_multibranch.scheduling.resumption import (
 from hyperloom_multibranch.scheduling.session_environment import (
     EnvironmentIncomplete,
     hosted_runner_cache,
+    load_operator_env,
     recipe_kb_from_env,
+    require_llm_access,
     require_session_environment,
     require_writable_storage,
     single_call,
@@ -476,11 +483,8 @@ def hosted_ready_session(host: HostInfo, workload: Workload, *, local: bool = Fa
 def ready_session(workload: Workload, load: Callable[[Workload], PeerFactory], **storage: Path) -> ReadySession:
     """The peers ``load`` has for ``workload`` and the services, the Recipe KB, the RSI archive and the directories of
     ``storage`` checked and the Experience KB service started first; raises :class:`EnvironmentIncomplete` or
-    :class:`PeersUnavailable` naming the problem. The credential references of the gateway headers are expanded before
-    anything starts, as ``hyperloom optimize``'s preflight does: the specialists' agent CLI sends the headers it
-    inherits as written."""
+    :class:`PeersUnavailable` naming the problem."""
 
-    expand_custom_header_env_refs()
     recipe_kb = recipe_kb_from_env()
     require_writable_storage(os.environ, storage)
     start_experience_kb()
@@ -500,6 +504,9 @@ def hosted_run() -> int:
     of the run began; writes ``exit.json`` with ``final: true`` once CLOSE ran or when the run cannot be served."""
 
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+    # The specialists' agent CLI sends the gateway headers it inherits as written; a local run expands them as it
+    # loads the operator's environment (load_operator_env).
+    expand_custom_header_env_refs()
     host = take_host_info(os.environ, require=())
     try:
         start = _hosted_start(host)
@@ -666,6 +673,7 @@ def main(argv: list[str] | None = None) -> int:
         return review.main(args)
     persisted = grant = swept = None
     try:
+        load_operator_env()
         if args.command == CONC_SWEEP_COMMAND:
             swept = SessionLayout(args.session_dir)
             settings = _with_sweep_options(
@@ -682,6 +690,7 @@ def main(argv: list[str] | None = None) -> int:
             grant = _handed_grant(args) if args.measurement == HOSTED_MEASUREMENT else None
             settings = _run_settings(args, grant)
         require_session_environment(settings, os.environ)
+        require_llm_access(os.environ)
     except ValueError as exc:
         parser.print_usage(sys.stderr)
         print(f"{parser.prog}: error: {exc}", file=sys.stderr)
