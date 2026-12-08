@@ -20,7 +20,6 @@ from kernelforge.workflows.rewrite_controller import (
     published_operator_dirs,
 )
 
-from hyperloom_common.io import JsonFormat, atomic_write_json
 from hyperloom_common.patch_apply import Change, Refusal, already_applied, compute_change, named_files
 from hyperloom.orchestrator.actions.executors.patching.patch_conflict_merge import (
     STRATEGY_STRICT,
@@ -77,7 +76,6 @@ class ControllerIntegrationSummary:
     kept_count: int
     reverted_count: int
     skipped_count: int
-    results_dir: str
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -86,7 +84,6 @@ class ControllerIntegrationSummary:
             "kept_count": self.kept_count,
             "reverted_count": self.reverted_count,
             "skipped_count": self.skipped_count,
-            "results_dir": self.results_dir,
         }
 
 
@@ -178,10 +175,6 @@ def _settle_apply_manifest(validation: dict[str, Any], *, kept: bool) -> str:
     if str(outcome.get("status") or "") in {"ok", "skipped"}:
         return ""
     return f" (patch {stage} incomplete: {outcome.get('error') or outcome.get('status')})"
-
-
-def _write_result(results_dir: Path, index: int, result: PatchIntegrationResult) -> None:
-    atomic_write_json(results_dir / f"{index:04d}.json", asdict(result), fmt=JsonFormat(trailing_newline=True))
 
 
 def _keep_result(
@@ -506,9 +499,6 @@ async def integrate_controller_patches(
             unapplied and unmeasured, recorded under the stop's class.
     """
     layout = ControllerLayout(Path(patches_root).resolve().parent.parent)
-    integration_root = layout.output_dir / "integration"
-    results_dir = integration_root / "results"
-    results_dir.mkdir(parents=True, exist_ok=True)
 
     def deploy_root(publication: ControllerPatchPublication) -> Path:
         return repositories[str(publication.repo_root)].deploy_root
@@ -547,7 +537,7 @@ async def integrate_controller_patches(
         repositories,
     )
     results: list[PatchIntegrationResult] = []
-    for index, patch_dir in enumerate(_priority_ordered_patch_dirs(layout)):
+    for patch_dir in _priority_ordered_patch_dirs(layout):
         try:
             publication = load_controller_publication(patch_dir)
         except ControllerPublicationError as error:
@@ -555,7 +545,6 @@ async def integrate_controller_patches(
         else:
             result = await run.integrate(publication)
         results.append(result)
-        _write_result(results_dir, index, result)
 
     kept = sum(result.status == "kept" for result in results)
     reverted = sum(result.status.startswith("reverted_") for result in results)
@@ -563,16 +552,13 @@ async def integrate_controller_patches(
     # already holds asked nothing of it.
     refused_any = any(result.status != ALREADY_PRESENT for result in results)
     admitted_nothing = refused_any and kept == 0 and reverted == 0
-    summary = ControllerIntegrationSummary(
+    return ControllerIntegrationSummary(
         status="no_patch_admitted" if admitted_nothing else "completed",
         results=tuple(results),
         kept_count=kept,
         reverted_count=reverted,
         skipped_count=len(results) - kept - reverted,
-        results_dir=str(results_dir),
     )
-    atomic_write_json(integration_root / "summary.json", summary.to_dict(), fmt=JsonFormat(trailing_newline=True))
-    return summary
 
 
 __all__ = [
