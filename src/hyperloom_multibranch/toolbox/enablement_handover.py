@@ -53,7 +53,6 @@ from hyperloom_common.shared_storage import make_shared_dirs
 HANDOVER_OPTION = "--enablement-handover"
 #: What a recipe says of a source patch the environment holds and it does not.
 _PATCH = "patch"
-_ACTIVE_RUNTIME = "active_runtime"
 _DIFF_HEADER = re.compile(r"^diff --git a/(?P<old>\S+) b/(?P<new>\S+)$", re.MULTILINE)
 _GIT_TIMEOUT_SECONDS = 120
 
@@ -143,7 +142,7 @@ def accept_handover(directory: Path, image_digest: str) -> SessionHandover:
             f"{where} hands over a combo the enablement did not enable ({handover.verdict.stop_reason}); there is no "
             "baseline to start from"
         )
-    if any(entry.split(":")[0] == _ACTIVE_RUNTIME for entry in handover.unexpressed):
+    if handover.leaves_out_provisioned_runtime():
         raise HandoverRefused(
             f"{where} was measured on a runtime or a native build the enablement provisioned beside the image's, which"
             " a multi-branch session cannot take over; optimize this combo with `hyperloom optimize`"

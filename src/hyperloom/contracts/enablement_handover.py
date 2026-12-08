@@ -47,6 +47,9 @@ _PARTS = ("identity", "launch", "components", "environment", "unexpressed", "ver
 ORIGIN_NONE = "none"
 _ORIGINS = ("boot", "eval", ORIGIN_NONE)
 
+#: The unexpressed kind of a runtime the enablement provisioned beside the image's, or a native build it made.
+PROVISIONED_RUNTIME = "active_runtime"
+
 _COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _LAUNCH_DIGEST = re.compile(rf"{DIGEST_PREFIX}[0-9a-f]{{64}}")
@@ -389,6 +392,11 @@ class Handover:
             refs += [installed.copy, *([] if installed.original is None else [installed.original])]
         return tuple(refs)
 
+    def leaves_out_provisioned_runtime(self) -> bool:
+        """Whether the combo was measured on a runtime or a native build the enablement provisioned, which no handover
+        carries."""
+        return any(entry.partition(":")[0] == PROVISIONED_RUNTIME for entry in self.unexpressed)
+
     def to_document(self) -> dict[str, object]:
         return {
             "schema": HANDOVER_SCHEMA,
@@ -499,6 +507,7 @@ __all__ = [
     "InstalledFile",
     "Inventory",
     "ORIGIN_NONE",
+    "PROVISIONED_RUNTIME",
     "Rebuild",
     "SetupScript",
     "Verdict",

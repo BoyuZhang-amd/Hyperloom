@@ -36,8 +36,6 @@ EXIT_NOT_ENABLED = 1
 #: The combo is enabled in this environment, which holds a runtime or a native build no handover carries.
 EXIT_ENABLED_NOT_HANDED_OVER = 5
 
-_RUNTIME_NOT_CARRIED = "active_runtime"
-
 #: The ``optimize`` flags this command takes, each with its ``optimize`` meaning.
 EXPOSED_FLAGS = frozenset(
     {
@@ -126,7 +124,7 @@ def exit_code(handover: Handover) -> int:
     """The exit code a run that left ``handover`` ends with."""
     if not handover.verdict.enabled:
         return EXIT_NOT_ENABLED
-    if any(entry.partition(":")[0] == _RUNTIME_NOT_CARRIED for entry in handover.unexpressed):
+    if handover.leaves_out_provisioned_runtime():
         return EXIT_ENABLED_NOT_HANDED_OVER
     return EXIT_ENABLED
 

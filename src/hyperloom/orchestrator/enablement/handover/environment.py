@@ -19,6 +19,7 @@ from typing import Any
 
 from hyperloom.contracts.enablement_handover import (
     FILES_ROOT,
+    PROVISIONED_RUNTIME,
     SETUP_SCRIPT_FILE,
     FileRef,
     HandoverEnvironment,
@@ -116,7 +117,7 @@ def _inventory(enablement: EnablementRound, closure: Mapping[str, Any]) -> tuple
 def _provisioned(enablement: EnablementRound) -> list[str]:
     """A runtime the enablement provisioned beside the image's, or a native build it made, is not handed over."""
     built = any(isinstance(row, dict) and row.get("ok") for row in enablement.build_manifest)
-    return ["active_runtime"] if enablement.active_runtime or built else []
+    return [PROVISIONED_RUNTIME] if enablement.active_runtime or built else []
 
 
 def write_environment(
